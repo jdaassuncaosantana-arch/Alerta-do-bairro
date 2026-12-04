@@ -1,0 +1,620 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Alerta do Bairro</title>
+<meta name="description" content="Mapa dos problemas do bairro feito pelos moradores: água, energia, infraestrutura, buracos e criminalidade.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{
+  --font-display:'Space Grotesk',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-body:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --bg:#EEF1F5; --surface:#FFFFFF; --ink:#13202E; --muted:#566475; --line:#D5DCE5;
+  --accent:#1D4F91; --accent-ink:#FFFFFF; --accent-soft:#E3ECF8;
+  --ok:#1B8A4B; --on-ok:#FFFFFF; --warn:#E6A800; --on-warn:#1C1500; --bad:#D03A2C; --on-bad:#FFFFFF;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0D131A; --surface:#151F2A; --ink:#E6ECF3; --muted:#9BA8B7; --line:#283644;
+    --accent:#7AB0FF; --accent-ink:#0B1522; --accent-soft:#172A42;
+    --ok:#43C07F; --on-ok:#052412; --warn:#F4BD2E; --on-warn:#1C1500; --bad:#F2695B; --on-bad:#2A0502;
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--bg); color:var(--ink); font-family:var(--font-body); font-size:15px; line-height:1.45;
+  padding:calc(8px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(48px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
+}
+h1,h2{font-family:var(--font-display); margin:0; letter-spacing:-.01em}
+p{margin:0}
+button,input,textarea{font:inherit; color:inherit}
+:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+[hidden]{display:none!important}
+[data-seal="ok"]{--sc:var(--ok); --on:var(--on-ok)}
+[data-seal="warn"]{--sc:var(--warn); --on:var(--on-warn)}
+[data-seal="bad"]{--sc:var(--bad); --on:var(--on-bad)}
+
+.top{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 0 4px; max-width:1180px; margin-inline:auto}
+.brand{display:flex; align-items:center; gap:10px; min-width:0}
+.brand svg{flex:none; color:var(--accent)}
+.brand h1{font-size:21px; font-weight:700}
+.sub{max-width:1180px; margin:0 auto 14px; color:var(--muted); font-size:14px}
+#acct{display:flex; align-items:center; gap:10px; min-width:0}
+.who{font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:34vw}
+.btn{border:1px solid transparent; border-radius:10px; padding:10px 16px; font-weight:600; cursor:pointer; min-height:44px; background:transparent}
+.btn.sm{min-height:40px; padding:8px 14px}
+.btn-primary{background:var(--accent); color:var(--accent-ink)}
+.btn-ghost{border-color:var(--line); background:var(--surface)}
+.btn:disabled{opacity:.6; cursor:default}
+
+.layout{display:grid; gap:18px; grid-template-columns:minmax(0,1fr); max-width:1180px; margin-inline:auto}
+@media (min-width:900px){
+  .layout{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); align-items:start}
+  .mapcol{position:sticky; top:12px}
+}
+.mapcol{display:grid; gap:10px; min-width:0}
+.status{font-size:13px; background:var(--accent-soft); border-radius:10px; padding:8px 12px}
+.chips{display:flex; gap:8px; overflow-x:auto; padding-bottom:2px; scrollbar-width:thin}
+.chip-btn{flex:none; border:1px solid var(--line); background:var(--surface); border-radius:999px; padding:8px 14px; cursor:pointer; font-weight:500; font-size:14px; min-height:40px}
+.chip-btn[aria-pressed="true"]{background:var(--accent); color:var(--accent-ink); border-color:var(--accent)}
+.map{position:relative; isolation:isolate; border-radius:14px; overflow:hidden; border:1px solid var(--line); height:clamp(360px,60vh,620px)}
+#map{position:absolute; inset:0; background:var(--bg)}
+.map .over{position:absolute; z-index:1000}
+.locate{right:10px; top:10px; min-height:44px; padding:8px 12px; border:1px solid var(--line); border-radius:10px; background:var(--surface); font-weight:600; font-size:14px; cursor:pointer}
+.banner{left:10px; right:10px; bottom:26px; background:var(--accent); color:var(--accent-ink); border-radius:10px; padding:10px 12px; font-weight:600; font-size:14px; pointer-events:none}
+
+.legend{display:flex; flex-wrap:wrap; align-items:center; gap:8px}
+.legend .lbl{font-size:13px; color:var(--muted); margin-right:2px}
+.seal-btn{display:inline-flex; align-items:center; gap:8px; border:1px solid var(--line); background:var(--surface); border-radius:999px; padding:6px 12px; cursor:pointer; font-size:14px; min-height:40px}
+.seal-btn[aria-pressed="false"]{opacity:.45}
+.dot{display:inline-block; width:12px; height:12px; border-radius:50%; background:var(--sc); flex:none}
+#add{width:100%}
+
+.listcol{min-width:0}
+.listhead{display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-bottom:10px}
+.listhead h2{font-size:18px}
+.count{font-size:13px; color:var(--muted)}
+.items{list-style:none; margin:0; padding:0; display:grid; gap:10px}
+.item{border:1px solid var(--line); background:var(--surface); border-radius:12px; padding:12px; display:grid; gap:6px}
+.item-top{display:flex; align-items:center; justify-content:space-between; gap:8px}
+.tag{display:inline-flex; align-items:center; gap:7px; font-size:13px; font-weight:600}
+.cat{font-size:13px; color:var(--muted)}
+.desc{font-size:14px; overflow-wrap:anywhere}
+.meta{font-size:12.5px; color:var(--muted)}
+.actions{display:flex; flex-wrap:wrap; gap:4px 14px; margin-top:2px}
+.link-btn{background:none; border:0; padding:8px 0; color:var(--accent); font-weight:600; font-size:14px; cursor:pointer; text-decoration:none; min-height:36px}
+.link-btn.danger{color:var(--bad)}
+.empty{border:1px dashed var(--line); border-radius:12px; padding:20px 16px; color:var(--muted); display:grid; gap:4px}
+.empty strong{color:var(--ink); font-family:var(--font-display); font-size:16px}
+
+.modal,.sheet{position:fixed; inset:0; z-index:2000; display:flex}
+.modal{align-items:center; justify-content:center; padding:16px; background:rgba(8,14,22,.5)}
+.sheet{align-items:flex-end; justify-content:center; pointer-events:none}
+.card{position:relative; background:var(--surface); border-radius:16px; padding:18px; width:100%; max-width:420px; display:grid; gap:12px; max-height:90vh; overflow:auto}
+.sheet .card{pointer-events:auto; max-width:560px; border-radius:16px 16px 0 0; max-height:66vh; box-shadow:0 -6px 28px rgba(0,0,0,.22); padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))}
+.card h2{font-size:19px}
+.tabs{display:grid; grid-template-columns:1fr 1fr; gap:6px; background:var(--bg); padding:4px; border-radius:10px}
+.tabs button{border:0; background:transparent; border-radius:8px; padding:10px; font-weight:600; cursor:pointer; min-height:40px}
+.tabs button[aria-selected="true"]{background:var(--surface); box-shadow:0 1px 3px rgba(0,0,0,.15)}
+label.f{font-size:13px; font-weight:600; display:block; margin-bottom:4px}
+input[type=text],input[type=password],textarea{width:100%; border:1px solid var(--line); background:var(--bg); border-radius:10px; padding:10px 12px; font-size:16px}
+textarea{min-height:72px; resize:vertical}
+fieldset{border:0; padding:0; margin:0; min-width:0}
+legend{font-size:13px; font-weight:600; padding:0; margin-bottom:6px}
+.opts{display:flex; flex-wrap:wrap; gap:8px}
+.opt{position:relative}
+.opt input{position:absolute; opacity:0; inset:0; width:100%; height:100%; margin:0; cursor:pointer}
+.opt span{display:flex; align-items:center; gap:8px; border:1px solid var(--line); border-radius:10px; padding:9px 12px; font-size:14px; min-height:44px; background:var(--bg)}
+.opt input:checked + span{border-color:var(--accent); background:var(--accent-soft); font-weight:600}
+.opt input:focus-visible + span{outline:2px solid var(--accent); outline-offset:2px}
+.seal-opts{display:grid; gap:8px}
+.seal-opts .opt span{align-items:flex-start}
+.seal-opts small{display:block; font-weight:400; color:var(--muted); font-size:12.5px}
+.err{color:var(--bad); font-size:13.5px; min-height:1em}
+.hint{font-size:13px; color:var(--muted)}
+.actions-row{display:grid; grid-template-columns:1fr 1.4fr; gap:10px}
+.x{position:absolute; right:12px; top:12px}
+.icon-btn{width:40px; height:40px; border:0; border-radius:10px; background:transparent; cursor:pointer; font-size:22px; line-height:1}
+#toast{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(20px + env(safe-area-inset-bottom,0px)); z-index:2100; background:var(--ink); color:var(--bg); border-radius:10px; padding:10px 14px; font-size:14px; max-width:calc(100vw - 32px)}
+
+.pix{max-width:1180px; margin:24px auto 0; background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:16px; display:flex; flex-wrap:wrap; align-items:center; gap:16px}
+.pix-qr{width:176px; height:176px; flex:none; background:#fff; border-radius:10px; padding:8px; display:grid; place-items:center; color:#13202E; font-size:13px; text-align:center}
+.pix-qr svg{display:block; width:100%; height:100%}
+.pix-info{flex:1 1 240px; min-width:0; display:grid; gap:8px}
+.pix-info h2{font-size:18px}
+.pix-btns{display:flex; flex-wrap:wrap; gap:8px}
+.mk-wrap{background:none; border:0}
+.mk{display:block; width:30px; height:40px; filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}
+.mk .b{fill:var(--sc); stroke:#fff; stroke-width:2}
+.mk .i{fill:var(--on)}
+.mk.draft .b{fill:var(--accent); stroke-dasharray:4 3}
+.mk.draft .d{fill:var(--accent-ink)}
+.leaflet-popup-content{margin:12px 14px; font-family:var(--font-body); font-size:14px; color:#13202E}
+.pop{display:grid; gap:4px; min-width:190px}
+.pop .tag,.pop .meta{color:#13202E}
+.pop .meta{color:#566475}
+.pop .link-btn{padding:4px 0; min-height:32px}
+@media (prefers-reduced-motion: reduce){*{scroll-behavior:auto!important; transition:none!important; animation:none!important}}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="brand">
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.6"/></svg>
+    <h1>Alerta do Bairro</h1>
+  </div>
+  <div id="acct"></div>
+</div>
+<p class="sub">Mapa dos problemas da rua, feito pelos moradores: água, energia, infraestrutura, buracos e criminalidade.</p>
+
+<div class="layout">
+  <section class="mapcol" aria-label="Mapa">
+    <div id="statusNote" class="status" hidden></div>
+    <div class="chips" id="catChips" role="group" aria-label="Filtrar por tipo"></div>
+    <div class="map">
+      <div id="map"></div>
+      <button type="button" id="locate" class="over locate">Minha localização</button>
+      <div id="banner" class="over banner" hidden></div>
+    </div>
+    <div class="legend" id="legend" role="group" aria-label="Filtrar por selo"></div>
+    <button type="button" id="add" class="btn btn-primary">Marcar um problema</button>
+  </section>
+
+  <section class="listcol" aria-label="Problemas marcados">
+    <div class="listhead"><h2>Problemas marcados</h2><span class="count" id="count"></span></div>
+    <ul class="items" id="items"></ul>
+  </section>
+</div>
+
+<section class="pix" aria-labelledby="pixTitle">
+  <div class="pix-qr" id="pixQr"></div>
+  <div class="pix-info">
+    <h2 id="pixTitle">Patrocine este mapa</h2>
+    <p>O Alerta do Bairro é gratuito para os moradores. Sua ajuda mantém o mapa no ar.</p>
+    <p class="meta">Pix · CNPJ <strong id="pixCnpj"></strong></p>
+    <div class="pix-btns">
+      <button type="button" id="pixCopyKey" class="btn btn-ghost sm">Copiar chave Pix</button>
+      <button type="button" id="pixCopyCode" class="btn btn-primary sm">Copiar Pix copia e cola</button>
+    </div>
+    <p class="hint">No app do seu banco, escolha Pix e Pagar com QR Code. Você decide o valor.</p>
+  </div>
+</section>
+
+<div id="auth" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="authTitle">
+  <form id="authForm" class="card" novalidate>
+    <button type="button" id="authClose" class="icon-btn x" aria-label="Fechar">&times;</button>
+    <h2 id="authTitle">Entrar para marcar</h2>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="tabLogin" aria-selected="true">Entrar</button>
+      <button type="button" role="tab" id="tabSignup" aria-selected="false">Criar conta</button>
+    </div>
+    <p class="hint" id="authHint"></p>
+    <div><label class="f" for="authName">Nome</label><input id="authName" type="text" maxlength="30" autocomplete="username" autocapitalize="words"></div>
+    <div><label class="f" for="authPw">Senha</label><input id="authPw" type="password" maxlength="60" autocomplete="current-password"></div>
+    <p class="err" id="authErr" role="alert"></p>
+    <button type="submit" id="authSubmit" class="btn btn-primary">Entrar</button>
+  </form>
+</div>
+
+<div id="sheet" class="sheet" hidden role="dialog" aria-labelledby="sheetTitle">
+  <form id="form" class="card" novalidate>
+    <h2 id="sheetTitle">Novo problema</h2>
+    <fieldset><legend>Tipo do problema</legend><div class="opts" id="catOpts"></div></fieldset>
+    <fieldset><legend>Selo</legend><div class="seal-opts" id="sealOpts"></div></fieldset>
+    <div><label class="f" for="street">Rua</label><input id="street" type="text" maxlength="80" autocomplete="off"></div>
+    <div><label class="f" for="hood">Bairro</label><input id="hood" type="text" maxlength="60" autocomplete="off"></div>
+    <div><label class="f" for="desc">O que está acontecendo (opcional)</label><textarea id="desc" maxlength="240"></textarea></div>
+    <p class="hint">O ponto é onde você tocou no mapa; arraste o marcador para ajustar. Não escreva nomes de pessoas. Em emergência, ligue 190 (polícia), 193 (bombeiros) ou 192 (SAMU).</p>
+    <p class="err" id="formErr" role="alert"></p>
+    <div class="actions-row">
+      <button type="button" id="formCancel" class="btn btn-ghost">Cancelar</button>
+      <button type="submit" id="formSubmit" class="btn btn-primary">Publicar</button>
+    </div>
+  </form>
+</div>
+
+<div id="toast" role="status" hidden></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script>
+(function(){
+'use strict';
+
+/* ====== CONFIGURAÇÃO: edite só estas linhas ====== */
+var SUPABASE_URL='https://ybfntmzxkkheaflwzqyk.supabase.co';
+var SUPABASE_ANON_KEY='sb_publishable_URjcgBEUgw3bf8Fc_-m6-w_cIdGs_IY';
+var CENTRO=[-14.235,-51.925];   // [latitude, longitude] da sua cidade
+var ZOOM_INICIAL=4;             // 14 a 16 mostra um bairro inteiro
+var EMAIL_DOMAIN='alertabairro.app'; // usado só para o login por nome (ninguém recebe e-mail)
+var PIX_CNPJ='68384938000196';       // chave Pix (só números)
+var PIX_NOME='ALERTA DO BAIRRO';     // nome que aparece no Pix (sem acento, até 25 letras)
+var PIX_CIDADE='BRASIL';             // cidade (sem acento, até 15 letras)
+/* ================================================= */
+
+var CATS={
+  agua:{label:'Água',icon:'M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z'},
+  energia:{label:'Energia',icon:'M13 2 5 13h6l-1 9 8-12h-6z'},
+  infra:{label:'Infraestrutura',icon:'M4 20V9l8-5 8 5v11h-5v-6H9v6z'},
+  buraco:{label:'Buraco na rua',icon:'M3 14c0-3 4-5 9-5s9 2 9 5-4 5-9 5-9-2-9-5z'},
+  crime:{label:'Criminalidade',icon:'M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z'}
+};
+var SEALS={
+  ok:{label:'Verde',hint:'Leve: incomoda, mas pode esperar.'},
+  warn:{label:'Amarelo',hint:'Atenção: precisa de reparo em breve.'},
+  bad:{label:'Vermelho',hint:'Urgente: risco para as pessoas.'}
+};
+var PIN='M0 0C-4-8-14-14-14-24a14 14 0 1 1 28 0C14-14 4-8 0 0z';
+
+var $=function(s){return document.querySelector(s)};
+var S={reports:[],user:null,ready:false,mode:'local',catFilter:'all',sealOn:{ok:true,warn:true,bad:true},placing:false,draft:null};
+var store=null,map=null,layer=null,draftMarker=null,markers={};
+
+/* ---------- utilidades ---------- */
+function h(tag,attrs){
+  var el=document.createElement(tag);attrs=attrs||{};
+  Object.keys(attrs).forEach(function(k){
+    var v=attrs[k];if(v==null||v===false)return;
+    if(k==='class')el.className=v;
+    else if(k.slice(0,2)==='on')el.addEventListener(k.slice(2),v);
+    else el.setAttribute(k,v===true?'':v);
+  });
+  for(var i=2;i<arguments.length;i++){
+    var kid=arguments[i];if(kid==null||kid===false)continue;
+    el.append(kid.nodeType?kid:document.createTextNode(String(kid)));
+  }
+  return el;
+}
+function uid(){return Math.random().toString(36).slice(2)+Date.now().toString(36)}
+function slug(s){
+  return String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim()
+    .replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40);
+}
+function hashPw(salt,pw){
+  var data=new TextEncoder().encode(salt+':'+pw);
+  return crypto.subtle.digest('SHA-256',data).then(function(b){
+    return Array.prototype.map.call(new Uint8Array(b),function(x){return x.toString(16).padStart(2,'0')}).join('');
+  });
+}
+function catOf(r){return CATS[r.category]||CATS.infra}
+function sealKey(r){return SEALS[r.seal]?r.seal:'warn'}
+function fmtDate(t){if(!t)return '';try{return new Date(t).toLocaleDateString('pt-BR',{day:'2-digit',month:'short'})}catch(e){return ''}}
+function gmaps(r){return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(r.lat+','+r.lng)}
+function errMsg(e){
+  if(e&&e.msg)return e.msg;
+  var m=String((e&&e.message)||'');
+  if(/row-level security|permission/i.test(m))return 'Você precisa entrar na sua conta para fazer isso.';
+  return 'Algo deu errado. Tente de novo.';
+}
+function authErr(e){
+  var m=String((e&&e.message)||'');
+  if(/already registered|already exists/i.test(m))return {msg:'Esse nome já está em uso. Escolha outro ou entre com sua senha.'};
+  if(/invalid login/i.test(m))return {msg:'Nome ou senha incorretos.'};
+  if(/password/i.test(m))return {msg:'A senha precisa ter pelo menos 6 caracteres.'};
+  if(/rate limit|too many/i.test(m))return {msg:'Muitas tentativas. Espere um pouco e tente de novo.'};
+  return {msg:'Não foi possível concluir. Confira o nome e a senha e tente de novo.'};
+}
+var tt;
+function toast(msg){var t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(tt);tt=setTimeout(function(){t.hidden=true},3400)}
+
+/* ---------- armazenamento: Supabase (real) ou aparelho (teste) ---------- */
+function supaStore(){
+  var sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+  function toUser(u){return u?{id:u.id,name:(u.user_metadata&&u.user_metadata.name)||'Morador'}:null}
+  function email(n){return slug(n)+'@'+EMAIL_DOMAIN}
+  function row(r){return {id:r.id,authorId:r.author_id,authorName:r.author_name,category:r.category,seal:r.seal,street:r.street,neighborhood:r.neighborhood,desc:r.description||'',lat:r.lat,lng:r.lng,createdAt:Date.parse(r.created_at)||0}}
+  return {
+    mode:'supabase',
+    session:function(){return sb.auth.getSession().then(function(x){return toUser(x.data.session&&x.data.session.user)})},
+    signUp:function(name,pw){
+      return sb.auth.signUp({email:email(name),password:pw,options:{data:{name:name}}}).then(function(x){
+        if(x.error)throw authErr(x.error);
+        if(!x.data.session)throw {msg:'Conta criada, mas a confirmação de e-mail está ligada no Supabase. Desligue-a (veja o LEIA-ME).'};
+        return toUser(x.data.user);
+      });
+    },
+    signIn:function(name,pw){
+      return sb.auth.signInWithPassword({email:email(name),password:pw}).then(function(x){
+        if(x.error)throw authErr(x.error);return toUser(x.data.user);
+      });
+    },
+    signOut:function(){return sb.auth.signOut()},
+    list:function(){
+      return sb.from('reports').select('*').order('created_at',{ascending:false}).limit(1000).then(function(x){
+        if(x.error)throw x.error;return x.data.map(row);
+      });
+    },
+    add:function(r){
+      return sb.from('reports').insert({category:r.category,seal:r.seal,street:r.street,neighborhood:r.neighborhood,description:r.desc,lat:r.lat,lng:r.lng}).then(function(x){if(x.error)throw x.error});
+    },
+    remove:function(id){return sb.from('reports').delete().eq('id',id).then(function(x){if(x.error)throw x.error})},
+    watch:function(cb){sb.channel('reports-live').on('postgres_changes',{event:'*',schema:'public',table:'reports'},cb).subscribe()}
+  };
+}
+function localStore(){
+  var KU='alertabairro.users',KR='alertabairro.reports',KS='alertabairro.session';
+  function load(k,fb){try{var v=localStorage.getItem(k);return v?JSON.parse(v):fb}catch(e){return fb}}
+  function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+  var users=load(KU,{}),list=load(KR,[]);
+  return {
+    mode:'local',
+    session:function(){return Promise.resolve(load(KS,null))},
+    signUp:function(name,pw){
+      var id=slug(name);
+      if(users[id])return Promise.reject({msg:'Esse nome já está em uso. Escolha outro ou entre com sua senha.'});
+      var salt=uid();
+      return hashPw(salt,pw).then(function(hash){users[id]={name:name,salt:salt,hash:hash};save(KU,users);var u={id:id,name:name};save(KS,u);return u});
+    },
+    signIn:function(name,pw){
+      var id=slug(name),u=users[id],bad={msg:'Nome ou senha incorretos.'};
+      if(!u)return Promise.reject(bad);
+      return hashPw(u.salt,pw).then(function(hash){if(hash!==u.hash)throw bad;var s={id:id,name:u.name};save(KS,s);return s});
+    },
+    signOut:function(){save(KS,null);return Promise.resolve()},
+    list:function(){return Promise.resolve(list.slice().sort(function(a,b){return b.createdAt-a.createdAt}))},
+    add:function(r){var o=Object.assign({},r);o.id=uid();o.authorId=S.user.id;o.authorName=S.user.name;o.createdAt=Date.now();list.push(o);save(KR,list);return Promise.resolve()},
+    remove:function(id){list=list.filter(function(r){return r.id!==id});save(KR,list);return Promise.resolve()},
+    watch:function(){}
+  };
+}
+
+/* ---------- mapa ---------- */
+function markerIcon(r,draft){
+  var inner=draft?'<circle class="d" cx="0" cy="-24" r="5"/>':'<path class="i" d="'+catOf(r).icon+'" transform="translate(-8 -32) scale(.67)"/>';
+  var seal=draft?'':' data-seal="'+sealKey(r)+'"';
+  return L.divIcon({className:'mk-wrap',iconSize:[30,40],iconAnchor:[15,40],popupAnchor:[0,-36],
+    html:'<div'+seal+'><svg class="mk'+(draft?' draft':'')+'" viewBox="-15 -39 30 40" aria-hidden="true"><path class="b" d="'+PIN+'"/>'+inner+'</svg></div>'});
+}
+function visible(r){return (S.catFilter==='all'||r.category===S.catFilter)&&S.sealOn[sealKey(r)]}
+function delBtn(r){
+  var b=h('button',{type:'button','class':'link-btn danger'},'Remover'),armed=false,t;
+  b.addEventListener('click',function(){
+    if(!armed){armed=true;b.textContent='Confirmar remoção';t=setTimeout(function(){armed=false;b.textContent='Remover'},3500);return}
+    clearTimeout(t);b.disabled=true;
+    store.remove(r.id).then(function(){map.closePopup();toast('Marcação removida.');return reload()})
+      .catch(function(e){b.disabled=false;toast(errMsg(e))});
+  });
+  return b;
+}
+function popupNode(r){
+  var s=sealKey(r),mine=S.user&&r.authorId===S.user.id;
+  return h('div',{'class':'pop','data-seal':s},
+    h('span',{'class':'tag'},h('i',{'class':'dot'}),SEALS[s].label+' · '+catOf(r).label),
+    h('p',{},h('strong',{},r.street||'Rua não informada'),' · ',r.neighborhood||'Bairro não informado'),
+    r.desc?h('p',{'class':'desc'},r.desc):null,
+    h('p',{'class':'meta'},(r.authorName||'Alguém')+(r.createdAt?' · '+fmtDate(r.createdAt):'')),
+    h('a',{'class':'link-btn',href:gmaps(r),target:'_blank',rel:'noopener'},'Abrir no Google Maps'),
+    mine?delBtn(r):null);
+}
+function renderMarkers(){
+  layer.clearLayers();markers={};
+  S.reports.filter(visible).forEach(function(r){
+    var lat=Number(r.lat),lng=Number(r.lng);if(!isFinite(lat)||!isFinite(lng))return;
+    var m=L.marker([lat,lng],{icon:markerIcon(r,false),keyboard:true,title:catOf(r).label+' · '+(r.street||'')});
+    m.bindPopup(function(){return popupNode(r)});
+    m.addTo(layer);markers[r.id]=m;
+  });
+}
+
+/* ---------- lista ---------- */
+function itemNode(r){
+  var s=sealKey(r),mine=S.user&&r.authorId===S.user.id;
+  return h('li',{'class':'item','data-seal':s},
+    h('div',{'class':'item-top'},h('span',{'class':'tag'},h('i',{'class':'dot'}),SEALS[s].label),h('span',{'class':'cat'},catOf(r).label)),
+    h('p',{},h('strong',{},r.street||'Rua não informada'),' · ',r.neighborhood||'Bairro não informado'),
+    r.desc?h('p',{'class':'desc'},r.desc):null,
+    h('p',{'class':'meta'},(r.authorName||'Alguém')+(r.createdAt?' · '+fmtDate(r.createdAt):'')),
+    h('div',{'class':'actions'},
+      h('button',{type:'button','class':'link-btn',onclick:function(){focusPin(r)}},'Ver no mapa'),
+      h('a',{'class':'link-btn',href:gmaps(r),target:'_blank',rel:'noopener'},'Abrir no Google Maps'),
+      mine?delBtn(r):null));
+}
+function renderList(){
+  var ul=$('#items'),rows=S.reports.filter(visible);
+  ul.replaceChildren();
+  $('#count').textContent=S.reports.length?rows.length+(rows.length===1?' ocorrência':' ocorrências'):'';
+  if(!S.reports.length){
+    ul.appendChild(h('li',{'class':'empty'},h('strong',{},S.ready?'Nenhum problema marcado ainda':'Carregando…'),
+      S.ready?h('span',{},'Crie sua conta, toque em "Marcar um problema" e mostre onde a rua precisa de atenção.'):null));
+    return;
+  }
+  if(!rows.length){ul.appendChild(h('li',{'class':'empty'},h('strong',{},'Nada com esses filtros'),h('span',{},'Mude o tipo ou os selos para ver outras ocorrências.')));return}
+  rows.forEach(function(r){ul.appendChild(itemNode(r))});
+}
+function render(){renderMarkers();renderList()}
+function focusPin(r){
+  var m=markers[r.id];
+  map.flyTo([r.lat,r.lng],Math.max(map.getZoom(),17),{duration:.6});
+  if(m)setTimeout(function(){m.openPopup()},650);
+  try{document.querySelector('.map').scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}catch(e){}
+}
+function reload(){
+  return store.list().then(function(rows){S.reports=rows;S.ready=true;render()})
+    .catch(function(){S.ready=true;S.reports=S.reports||[];setStatus('Não foi possível carregar as marcações agora. Tente de novo em instantes.');render()});
+}
+function setStatus(msg){var n=$('#statusNote');n.hidden=!msg;n.textContent=msg||''}
+
+/* ---------- filtros e conta ---------- */
+function renderFilters(){
+  var box=$('#catChips');box.replaceChildren();
+  function mk(key,label){return h('button',{type:'button','class':'chip-btn','aria-pressed':String(S.catFilter===key),onclick:function(){S.catFilter=key;renderFilters();render()}},label)}
+  box.appendChild(mk('all','Todos'));
+  Object.keys(CATS).forEach(function(k){box.appendChild(mk(k,CATS[k].label))});
+  var lg=$('#legend');lg.replaceChildren(h('span',{'class':'lbl'},'Selos:'));
+  Object.keys(SEALS).forEach(function(k){
+    lg.appendChild(h('button',{type:'button','class':'seal-btn','data-seal':k,'aria-pressed':String(S.sealOn[k]),title:SEALS[k].hint,
+      onclick:function(){S.sealOn[k]=!S.sealOn[k];renderFilters();render()}},h('i',{'class':'dot'}),SEALS[k].label));
+  });
+}
+function renderAcct(){
+  var box=$('#acct');box.replaceChildren();
+  if(S.user){
+    box.appendChild(h('span',{'class':'who'},'Olá, ',h('strong',{},S.user.name)));
+    box.appendChild(h('button',{type:'button','class':'btn btn-ghost sm',onclick:logout},'Sair'));
+  }else{
+    box.appendChild(h('button',{type:'button','class':'btn btn-ghost sm',onclick:function(){openAuth('login',false)}},'Entrar'));
+  }
+}
+function setUser(u){S.user=u;renderAcct();render()}
+function logout(){store.signOut().then(function(){setUser(null);cancelPlacing();toast('Você saiu da conta.')})}
+
+/* ---------- login ---------- */
+var authMode='login',pendingAdd=false;
+function setAuthMode(m){
+  authMode=m;
+  $('#tabLogin').setAttribute('aria-selected',String(m==='login'));
+  $('#tabSignup').setAttribute('aria-selected',String(m==='signup'));
+  $('#authTitle').textContent=m==='login'?'Entrar para marcar':'Criar conta';
+  $('#authSubmit').textContent=m==='login'?'Entrar':'Criar conta e entrar';
+  $('#authPw').setAttribute('autocomplete',m==='login'?'current-password':'new-password');
+  $('#authHint').textContent=m==='login'?'Use o nome e a senha que você criou.':'Só precisa de um nome e uma senha (mínimo 6 caracteres). Não use a senha de outros sites.';
+  $('#authErr').textContent='';
+}
+function openAuth(mode,add){pendingAdd=!!add;setAuthMode(mode);$('#auth').hidden=false;setTimeout(function(){$('#authName').focus()},0)}
+function closeAuth(){$('#auth').hidden=true;$('#authPw').value=''}
+$('#authForm').addEventListener('submit',function(e){
+  e.preventDefault();
+  var name=$('#authName').value.trim(),pw=$('#authPw').value,err=$('#authErr'),btn=$('#authSubmit');
+  err.textContent='';
+  if(name.length<2){err.textContent='Digite um nome com pelo menos 2 letras.';return}
+  if(!slug(name)){err.textContent='Use letras ou números no nome.';return}
+  if(pw.length<6){err.textContent='A senha precisa ter pelo menos 6 caracteres.';return}
+  btn.disabled=true;
+  (authMode==='signup'?store.signUp(name,pw):store.signIn(name,pw)).then(function(u){
+    setUser(u);closeAuth();toast('Olá, '+u.name+'.');
+    if(pendingAdd){pendingAdd=false;startPlacing()}
+  }).catch(function(ex){err.textContent=errMsg(ex)}).then(function(){btn.disabled=false});
+});
+$('#tabLogin').addEventListener('click',function(){setAuthMode('login')});
+$('#tabSignup').addEventListener('click',function(){setAuthMode('signup')});
+$('#authClose').addEventListener('click',closeAuth);
+$('#auth').addEventListener('pointerdown',function(e){if(e.target===this)closeAuth()});
+
+/* ---------- marcar problema ---------- */
+function renderPlacingUI(){
+  var b=$('#banner');b.hidden=!S.placing;
+  b.textContent=S.draft?'Ponto marcado. Arraste o marcador ou toque em outro lugar.':'Toque no mapa onde está o problema.';
+  $('#add').textContent=S.placing?'Cancelar marcação':'Marcar um problema';
+  map.getContainer().style.cursor=S.placing?'crosshair':'';
+}
+function startPlacing(){S.placing=true;S.draft=null;map.closePopup();renderPlacingUI();try{document.querySelector('.map').scrollIntoView({block:'nearest'})}catch(e){}}
+function cancelPlacing(){
+  S.placing=false;S.draft=null;
+  if(draftMarker){map.removeLayer(draftMarker);draftMarker=null}
+  $('#sheet').hidden=true;renderPlacingUI();
+}
+function setDraft(latlng){
+  S.draft={lat:latlng.lat,lng:latlng.lng};
+  if(!draftMarker){
+    draftMarker=L.marker(latlng,{icon:markerIcon({},true),draggable:true,zIndexOffset:1000}).addTo(map);
+    draftMarker.on('dragend',function(){var p=draftMarker.getLatLng();S.draft={lat:p.lat,lng:p.lng}});
+  }else draftMarker.setLatLng(latlng);
+  renderPlacingUI();
+  var sh=$('#sheet');
+  if(sh.hidden){$('#form').reset();$('#formErr').textContent='';sh.hidden=false;setTimeout(function(){$('#street').focus({preventScroll:true})},0)}
+}
+function buildForm(){
+  var co=$('#catOpts'),so=$('#sealOpts');
+  Object.keys(CATS).forEach(function(k){
+    co.appendChild(h('label',{'class':'opt'},h('input',{type:'radio',name:'cat',id:'cat-'+k,value:k}),h('span',{},CATS[k].label)));
+  });
+  Object.keys(SEALS).forEach(function(k){
+    so.appendChild(h('label',{'class':'opt','data-seal':k},h('input',{type:'radio',name:'seal',id:'seal-'+k,value:k}),
+      h('span',{},h('i',{'class':'dot'}),h('div',{},SEALS[k].label,h('small',{},SEALS[k].hint)))));
+  });
+}
+$('#form').addEventListener('submit',function(e){
+  e.preventDefault();
+  var err=$('#formErr'),btn=$('#formSubmit');err.textContent='';
+  var cat=($('#form').querySelector('input[name=cat]:checked')||{}).value;
+  var seal=($('#form').querySelector('input[name=seal]:checked')||{}).value;
+  var street=$('#street').value.trim(),hood=$('#hood').value.trim(),desc=$('#desc').value.trim();
+  if(!S.user){openAuth('login',false);return}
+  if(!S.draft){err.textContent='Toque no mapa para marcar o ponto.';return}
+  if(!cat){err.textContent='Escolha o tipo do problema.';return}
+  if(!seal){err.textContent='Escolha o selo: verde, amarelo ou vermelho.';return}
+  if(street.length<2||hood.length<2){err.textContent='Informe a rua e o bairro.';return}
+  btn.disabled=true;
+  store.add({category:cat,seal:seal,street:street,neighborhood:hood,desc:desc,lat:S.draft.lat,lng:S.draft.lng})
+    .then(function(){cancelPlacing();toast('Problema marcado no mapa.');return reload()})
+    .catch(function(ex){err.textContent=errMsg(ex)})
+    .then(function(){btn.disabled=false});
+});
+$('#formCancel').addEventListener('click',cancelPlacing);
+$('#add').addEventListener('click',function(){
+  if(S.placing){cancelPlacing();return}
+  if(!S.user){openAuth('login',true);return}
+  startPlacing();
+});
+$('#locate').addEventListener('click',function(){
+  if(!navigator.geolocation){toast('Seu aparelho não informa a localização. Toque no mapa para escolher.');return}
+  navigator.geolocation.getCurrentPosition(function(p){map.flyTo([p.coords.latitude,p.coords.longitude],17,{duration:.8})},
+    function(){toast('Não foi possível pegar sua localização. Libere o acesso ou escolha no mapa.')},
+    {enableHighAccuracy:true,timeout:10000});
+});
+document.addEventListener('keydown',function(e){
+  if(e.key!=='Escape')return;
+  if(!$('#auth').hidden)closeAuth();else if(S.placing)cancelPlacing();
+});
+
+/* ---------- Pix (QR Code) ---------- */
+function tlv(id,val){return id+String(val.length).padStart(2,'0')+val}
+function crc16(str){
+  var c=0xFFFF;
+  for(var i=0;i<str.length;i++){c^=str.charCodeAt(i)<<8;for(var j=0;j<8;j++){c=(c&0x8000)?((c<<1)^0x1021):(c<<1);c&=0xFFFF}}
+  return c.toString(16).toUpperCase().padStart(4,'0');
+}
+function pixPayload(){
+  var gui=tlv('00','br.gov.bcb.pix')+tlv('01',PIX_CNPJ);
+  var p=tlv('00','01')+tlv('26',gui)+tlv('52','0000')+tlv('53','986')+tlv('58','BR')+
+    tlv('59',PIX_NOME.slice(0,25))+tlv('60',PIX_CIDADE.slice(0,15))+tlv('62',tlv('05','***'))+'6304';
+  return p+crc16(p);
+}
+function copyText(t,msg){
+  function fail(){toast('Não foi possível copiar. Selecione o texto e copie.')}
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(function(){toast(msg)}).catch(fail)}else fail();
+}
+function initPix(){
+  var payload=pixPayload();
+  $('#pixCnpj').textContent=PIX_CNPJ.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5');
+  try{
+    var qr=qrcode(0,'M');qr.addData(payload);qr.make();
+    var n=qr.getModuleCount(),q=4,d='',r,c;
+    for(r=0;r<n;r++)for(c=0;c<n;c++)if(qr.isDark(r,c))d+='M'+(c+q)+' '+(r+q)+'h1v1h-1z';
+    var s=n+2*q;
+    $('#pixQr').innerHTML='<svg viewBox="0 0 '+s+' '+s+'" role="img" aria-label="QR Code Pix para patrocinar o mapa" shape-rendering="crispEdges"><rect width="'+s+'" height="'+s+'" fill="#fff"/><path d="'+d+'" fill="#000"/></svg>';
+  }catch(e){$('#pixQr').textContent='Não foi possível gerar o QR Code. Use os botões ao lado.'}
+  $('#pixCopyKey').addEventListener('click',function(){copyText(PIX_CNPJ,'Chave Pix copiada.')});
+  $('#pixCopyCode').addEventListener('click',function(){copyText(payload,'Pix copia e cola copiado.')});
+}
+
+/* ---------- início ---------- */
+function init(){
+  initPix();
+  map=L.map('map',{zoomControl:true}).setView(CENTRO,ZOOM_INICIAL);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(map);
+  layer=L.layerGroup().addTo(map);
+  map.on('click',function(e){if(S.placing)setDraft(e.latlng)});
+  buildForm();renderFilters();renderAcct();renderPlacingUI();render();
+
+  var ok=!/COLE_AQUI/.test(SUPABASE_URL+SUPABASE_ANON_KEY)&&window.supabase&&window.supabase.createClient;
+  store=ok?supaStore():localStore();S.mode=store.mode;
+  if(S.mode==='local')setStatus('Modo de teste: contas e marcações ficam só neste aparelho. Para todos verem, siga o LEIA-ME.');
+  store.session().then(function(u){S.user=u;renderAcct()}).catch(function(){}).then(function(){
+    reload();store.watch(function(){reload()});
+  });
+}
+init();
+})();
+</script>
+</body>
+</html>
